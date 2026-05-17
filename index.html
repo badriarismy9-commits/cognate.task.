@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Cognitive Task Session</title>
+  <script src="https://unpkg.com/jspsych@7.3.3"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-html-keyboard-response@1.1.2"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-html-button-response@1.1.2"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-survey-multi-choice@1.1.2"></script>
+  <link href="https://unpkg.com/jspsych@7.3.3/css/jspsych.css" rel="stylesheet" type="text/css" />
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      background-color: #505050;
+      color: white;
+      font-family: 'Arial', sans-serif;
+    }
+    .jspsych-content-wrapper {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+    .jspsych-content {
+      max-width: 800px;
+      width: 100%;
+      text-align: center;
+    }
+    .jspsych-btn {
+      margin: 10px;
+      padding: 12px 24px;
+      font-size: 18px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .letter-container {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin: 40px auto;
+    }
+    .letter-box {
+      background-color: yellow;
+      color: black;
+      font-size: 64px;
+      padding: 40px 80px;
+      font-weight: bold;
+      border-radius: 8px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+      display: inline-block;
+    }
+    .math-text {
+      font-size: 40px;
+      font-weight: bold;
+      margin: 30px auto;
+      display: block;
+    }
+    .matrix-container {
+      display: grid;
+      grid-template-columns: repeat(3, 75px);
+      gap: 12px;
+      justify-content: center;
+      margin: 25px auto;
+    }
+    .matrix-btn {
+      width: 75px;
+      height: 75px;
+      font-size: 24px;
+      font-weight: bold;
+      background-color: #e0e0e0;
+      color: black;
+      border: none;
+      cursor: pointer;
+      border-radius: 6px;
+    }
+    .matrix-btn:active {
+      background-color: #a0a0a0;
+    }
+    .selection-display {
+      font-size: 32px;
+      font-weight: bold;
+      margin: 20px auto;
+      min-height: 45px;
+      color: #00ff00;
+      letter-spacing: 6px;
+    }
+    .likert-btn-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 70px;
+      margin: 15px;
+    }
+    .round-btn {
+      width: 65px;
+      height: 65px;
+      font-size: 26px;
+      font-weight: bold;
+      border-radius: 50%;
+      border: 2px solid white;
+      background-color: #333;
+      color: white;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .round-btn:hover {
+      background-color: #666;
+    }
+    .round-btn:active {
+      transform: scale(0.95);
+    }
+  </style>
+</head>
+<body>
+<div id="jspsych-target"></div>
+<script>
+
+  let absoluteOspanScore = 0; 
+  let currentSetMathPerfect = true; 
+  let ospanStartTime = null;
+  let ospanTotalRT = 0;
+  
+  const participantId = "PART_" + Math.floor(Math.random() * 899999 + 100000);
+
+  const jsPsych = initJsPsych({
+    display_element: 'jspsych-target',
+    on_finish: function() {
+      const rawData = jsPsych.data.get().values();
+      let finalRowArray = [];
+      
+      let gender = "N/A";
+      let education = "N/A";
+      let demoTrial = rawData.find(t => t.trial_type === "survey-multi-choice");
+      if(demoTrial && demoTrial.response) {
+        gender = demoTrial.response.gender || "N/A";
+        education = demoTrial.response.education || "N/A";
+      }
+
+      finalRowArray.push(participantId, gender, education, absoluteOspanScore, ospanTotalRT);
+
+      let mathVerifyTrials = rawData.filter(t => t.phase === 'ospan-math-verify');
+      for(let i = 0; i < 30; i++) {
+        if(mathVerifyTrials[i]) {
+          finalRowArray.push(
+            mathVerifyTrials[i].math_problem_text,
+            mathVerifyTrials[i].expected,
+            mathVerifyTrials[i].response_string,
+            mathVerifyTrials[i].rt
+          );
+        } else {
+          finalRowArray.push("", "", "", ""); 
+        }
+      }
+
+      let recallSequenceTrials = rawData.filter(t => t.phase === 'ospan-sequence-recall');
+      for(let i = 0; i < 9; i++) {
+        if(recallSequenceTrials[i]) {
+          finalRowArray.push(
+            recallSequenceTrials[i].target_sequence ? recallSequenceTrials[i].target_sequence.join("-") : "",
+            recallSequenceTrials[i].user_sequence ? recallSequenceTrials[i].user_sequence.join("-") : "",
+            recallSequenceTrials[i].rt || ""
+          );
+        } else {
+          finalRowArray.push("", "", "");
+        }
+      }
+
+      let judgmentResponseMap = ["1", "2", "3", "4", "5"];
+      let judgmentStimuliIndices = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+      
+      judgmentStimuliIndices.forEach(id => {
+        let trialMatch = rawData.find(t => t.phase === 'context-judgment-task' && t.item_id === id);
+        if(trialMatch) {
+          let exactChoiceString = judgmentResponseMap[trialMatch.response] || "N/A";
+          let cleanSentence = trialMatch.stimulus ? trialMatch.stimulus.replace(/<\/?[^>]+(>|$)/g, "") : "";
+          finalRowArray.push(cleanSentence, exactChoiceString, trialMatch.rt || "");
+        } else {
+          finalRowArray.push("", "", "");
+        }
+      });
+
+      // Pure, native form payload connection string to prevent script crashing
+      let webAppUrl = "https://script.google.com/macros/s/AKfycbzZP52h1hF6UNcVLmExl3rXZ8jkTnqMcyL6njoQXe312b8E0QLA3V3ZnYdB67xhQfjp/exec";
+      let requestBody = "rowData=" + encodeURIComponent(JSON.stringify(finalRowArray));
+
+      fetch(webAppUrl, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: requestBody
+      });
+    }
+  });
+
+  let timeline = [];
+
+  const consent = {
+    type: jsPsychHtmlButtonResponse,
+    stimulus: `
+      <h2>Contextual Meaning Judgment Task</h2>
+      <p style='text-align:justify; line-height: 1.6;'>This study investigates how people process words from other languages. 
+      It involves a short memory task followed by a sentence judgment task. 
+      The whole session will take approximately 15 - 20 minutes.</p>
+      <p style='text-align:justify; line-height: 1.6;'>Your responses are anonymous and you may withdraw at any time by closing your browser. 
+      By continuing, you confirm that you have read this information and consent to participate. 
+      Note that no personal information will be needed to conduct this study except your English level and age range. 
+      All data collected will be used for research purposes only.</p>
+    `,
+    choices: ['I Consent and Wish to Start']
+  };
+  timeline.push(consent);
+
+  const demographics = {
+    type: jsPsychSurveyMultiChoice,
+    questions: [
+      { prompt: "1. Gender:", name: 'gender', options: ['Male', 'Female'], required: true },
+      { prompt: "2. Level of education:", name: 'education', options: ['Undergraduate', 'Graduate'], required: true }
+    ]
+  };
+  timeline.push(demographics);
+
+  const lettersPool = ["F", "H", "J", "K", "L", "N", "P", "Q", "R", "S", "T", "Y"];
+
+  function generateMathProblem() {
+    let answer = 0; let digit1, digit2, digit3, op1, op2;
+    while (answer < 1 || answer > 9) {
+      op1 = Math.random() < 0.5 ? '*' : '/'; op2 = Math.random() < 0.5 ? '+' : '-';
+      digit1 = [2, 4, 6, 8, 10][Math.floor(Math.random() * 5)]; digit2 = Math.random() < 0.5 ? 1 : 2; digit3 = Math.floor(Math.random() * 5) + 1;
+      let intermediate = op1 === '*' ? digit1 * digit2 : digit1 / digit2;
+      answer = op2 === '+' ? intermediate + digit3 : intermediate - digit3;
+    }
+    let showCorrect = Math.random() < 0.5; let displayedAnswer = answer;
+    if (!showCorrect) {
+      let wrongOptions = [1,2,3,4,5,6,7,8,9,10].filter(n => n !== answer);
+      displayedAnswer = wrongOptions[Math.floor(Math.random() * wrongOptions.length)];
+    }
+    return { text: `( ${digit1} ${op1 === '*' ? '×' : '÷'} ${digit2} ) ${op2} ${digit3} = ?`, displayedAnswer: displayedAnswer, isCorrect: showCorrect };
+  }
+
+  const ospanInstructions = {
+    type: jsPsychHtmlButtonResponse,
+    stimulus: `
+      <h2>Part 1: Memory & Mathematics Task (O-SPAN)</h2>
+      <p style='text-align:left; max-width: 600px; margin: 0 auto; line-height: 1.6;'>In this task, you will solve simple math operations while trying to memorize letter sequences.<br><br>
+      1. First, a math problem will show. Solve it in your head, then click <strong>"Ready"</strong>.<br>
+      2. Next, a verification value will appear. Click <strong>"True"</strong> or <strong>"False"</strong>.<br>
+      3. Next, a letter will flash briefly on screen. Remember it.<br><br>
+      At the end of the series, select the letters you saw in the exact order they appeared.</p>
+    `,
+    choices: ['Start Memory Task'],
+    on_finish: function() { ospanStartTime = performance.now(); }
+  };
+  timeline.push(ospanInstructions);
+
+  const setSizes = [2, 2, 3, 3, 3, 3, 4, 4, 6]; 
+
+  setSizes.forEach((setSize) => {
+    let selectedLetters = []; let currentMathProblems = [];
+    let shuffledPool = jsPsych.randomization.shuffle(lettersPool);
+    for(let i=0; i<setSize; i++) {
+      selectedLetters.push(shuffledPool[i]);
+      currentMathProblems.push(generateMathProblem());
+    }
+
+    let startSetTrial = {
+      type: jsPsychHtmlButtonResponse,
+      stimulus: `<h3>Ready for the next sequence?</h3><p>This sequence will contain ${setSize} items.</p>`,
+      choices: ['Begin Sequence'],
+      on_finish: function() { currentSetMathPerfect = true; }
+    };
+    timeline.push(startSetTrial);
+
+    for (let i = 0; i < setSize; i++) {
+      let mathSolveTrial = {
+        type: jsPsychHtmlButtonResponse,
+        stimulus: `<div class="math-text">${currentMathProblems[i].text}</div>`,
+        choices: ['Ready'],
+        data: { phase: 'ospan-math-solve' }
+      };
+      timeline.push(mathSolveTrial);
+
+      let mathVerifyTrial = {
+        type: jsPsychHtmlButtonResponse,
+        stimulus: `<div class="math-text">${currentMathProblems[i].displayedAnswer}</div>`,
+        choices: ['True', 'False'],
+        on_finish: function(data) {
+          let choiceMade = data.response === 0 ? 'True' : 'False';
+          let expectedValue = currentMathProblems[i].isCorrect ? 'True' : 'False';
+          data.phase = 'ospan-math-verify'; data.math_problem_text = currentMathProblems[i].text; data.expected = expectedValue; data.response_string = choiceMade; data.correct = (choiceMade === expectedValue);
+          if (!data.correct) { currentSetMathPerfect = false; }
+        }
+      };
+      timeline.push(mathVerifyTrial);
+
+      let letterFlashTrial = {
+        type: jsPsychHtmlKeyboardResponse,
+        stimulus: `<div class="letter-container"><div class="letter-box">${selectedLetters[i]}</div></div>`,
+        choices: "NO_KEYS",
+        trial_duration: 800,
+        data: { phase: 'ospan-letter-presentation' }
+      };
+      timeline.push(letterFlashTrial);
+    }
+
+    let matrixRecallTrial = {
+      type: jsPsychHtmlButtonResponse,
+      stimulus: `
+        <h3>Select the letters in the exact sequence observed</h3>
+        <div class="selection-display" id="recall-sequence-box"></div>
+        <div class="matrix-container">
+          ${lettersPool.map(l => `<button class="matrix-btn" onclick="document.dispatchEvent(new CustomEvent('letterClick', {detail: '${l}'}))">${l}</button>`).join('')}
+        </div>
+        <div style="margin-top: 20px;">
+          <button class="jspsych-btn" style="background-color:#ff4444; color:white; border:none;" id="btn-clear" onclick="document.dispatchEvent(new CustomEvent('letterClear'))">Clear</button>
+          <button class="jspsych-btn" style="background-color:#44ff44; color:black; border:none;" id="btn-done" disabled onclick="document.dispatchEvent(new CustomEvent('letterDone'))">Done</button>
+        </div>
+      `,
+      choices: ['Continue'],
+      button_html: '<button id="hidden-submit" style="display:none;"></button>',
+      on_load: function() {
+        let userSelection = []; const seqBox = document.getElementById('recall-sequence-box'); const doneBtn = document.getElementById('btn-done');
+        const updateDisplay = () => { seqBox.innerText = userSelection.join(' '); doneBtn.disabled = userSelection.length === 0; };
+
+        const handleLetterClick = (e) => { if (userSelection.length < setSize) { userSelection.push(e.detail); updateDisplay(); } };
+        const handleLetterClear = () => { userSelection = []; updateDisplay(); };
+        const handleLetterDone = () => {
+          let letterSequencePerfect = (JSON.stringify(selectedLetters) === JSON.stringify(userSelection));
+          if (currentSetMathPerfect && letterSequencePerfect) { absoluteOspanScore += setSize; }
+          jsPsych.data.write({ phase: 'ospan-sequence-recall', target_sequence: selectedLetters, user_sequence: userSelection });
+          document.removeEventListener('letterClick', handleLetterClick); document.removeEventListener('letterClear', handleLetterClear); document.removeEventListener('letterDone', handleLetterDone);
+          document.getElementById('hidden-submit').click();
+        };
+        document.addEventListener('letterClick', handleLetterClick); document.addEventListener('letterClear', handleLetterClear); document.addEventListener('letterDone', handleLetterDone);
+      }
+    };
+    timeline.push(matrixRecallTrial);
+  });
+
+  const ospanScoreBreak = {
+    type: jsPsychHtmlButtonResponse,
+    stimulus: function() {
+      ospanTotalRT = Math.round(performance.now() - ospanStartTime);
+      return `
+        <h2>Memory Task Complete!</h2>
+        <p style="font-size: 24px; margin: 30px 0;">Your Absolute O-SPAN Score: <strong style="color: #44ff44; font-size: 38px;">${absoluteOspanScore} / 30</strong></p>
+        <p style="font-size: 18px; color: #ddd; margin-bottom: 20px;">Total Memory Task Time: <strong>${Math.round(ospanTotalRT / 1000)} seconds</strong></p>
+      `;
+    },
+    choices: ['Continue to Next Task']
+  };
+  timeline.push(ospanScoreBreak);
+
+  const judgmentInstructions = {
+    type: jsPsychHtmlButtonResponse,
+    stimulus: `
+      <h2>Part 2: Contextual Meaning Judgment Task</h2>
+      <p style='text-align:left; max-width: 600px; margin: 0 auto; line-height: 1.6;'>Read sentences containing one non-English word and judge its fit from 1 to 5:<br><br>
+      <strong>1</strong> = Does NOT make sense (Illogical)<br>
+      <strong>5</strong> = Makes perfect sense (Meaningful)</p>
+    `,
+    choices: ['Begin Judgment Task']
+  };
+  timeline.push(judgmentInstructions);
+
+  const judgmentStimuli = [
+    { id: 4, text: "Even after the concert ended, she was still humming the <strong>musica</strong>." },
+    { id: 5, text: "The wildlife officer confirmed that the animal found near the hiking trail had been tagged and released earlier that month." },
+    { id: 6, text: "The forecast predicted heavy <strong>sneeuw</strong> overnight, so schools in the region announced a two-hour delay." },
+    { id: 7, text: "She kept her <strong>telefoon</strong> face-down during meetings." },
+    { id: 8, text: "He grew increasingly <strong>ansioso</strong> as the departure time approached and he still didn't find his passport." },
+    { id: 9, text: "The interviewer was impressed by how <strong>slim</strong> the candidate's answer was, she had clearly thought through every angle of the problem." },
+    { id: 10, text: "They were stuck in a <strong>file</strong> for over an hour before the emergency lane finally opened up and traffic began to move." },
+    { id: 11, text: "Before submitting the report, she took an extra hour to <strong>controleren</strong> all the data." },
+    { id: 12, text: "He walked into the meeting feeling <strong>baldo</strong> and ready to pitch his proposal to the entire board." },
+    { id: 13, text: "He had the nerve to <strong>pretendere</strong> a full refund after using the product for six months without any issues." },
+    { id: 14, text: "Her <strong>abogado</strong> advised her not to say anything before the court hearing." },
+    { id: 15, text: "He organized every file into a separate <strong>carpeta</strong>." },
+    { id: 16, text: "She found the emergency <strong>éxito</strong> blocked by a stack of chairs." },
+    { id: 17, text: "She sustained a serious <strong>injuria</strong> during the match and had to be helped off the pitch." },
+    { id: 18, text: "He fired up the <strong>grillo</strong> in the backyard and started cooking steaks." },
+    { id: 19, text: "Use that <strong>ropa</strong> to tie the boat up." },
+    { id: 20, text: "Traveling alone across South America became a life-changing <strong>aventura</strong>." },
+    { id: 21, text: "She carefully placed the <strong>zilver</strong> ring into the jewelry box." },
+    { id: 22, text: "The carpenter used a heavy <strong>hamer</strong> to fix the broken shelf." },
+    { id: 23, text: "This <strong>grapa</strong> is very sweet." }
+  ];
+
+  judgmentStimuli.forEach((item) => {
+    let judgmentTrial = {
+      type: jsPsychHtmlButtonResponse,
+      stimulus: `<div style="font-size: 26px; max-width: 700px; margin: 0 auto; line-height: 1.6; padding-bottom:10px;">${item.text}</div>`,
+      choices: ['1', '2', '3', '4', '5'],
+      button_html: `<div class="likert-btn-container"><button class="round-btn">%choice%</button></div>`,
+      button_layout: 'horizontal',
+      data: { phase: 'context-judgment-task', item_id: item.id }
+    };
+    timeline.push(judgmentTrial);
+  });
+
+  const endScreen = {
+    type: jsPsychHtmlButtonResponse,
+    stimulus: `<h2>Task Session Completed!</h2><p>Data transmitted successfully.</p>`,
+    choices: ['Close Test Window']
+  };
+  timeline.push(endScreen);
+
+  jsPsych.run(timeline);
+
+</script>
+</body>
+</html>
